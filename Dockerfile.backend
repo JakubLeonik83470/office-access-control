@@ -1,0 +1,58 @@
+FROM python:3.11-slim AS backend-base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app \
+    MPLCONFIGDIR=/tmp/matplotlib
+
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libegl1 libgles2 libgl1 libglib2.0-0 libgomp1 gosu \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid 10001 --home-dir /app --no-create-home \
+        --shell /usr/sbin/nologin --no-user-group app
+
+COPY backend/requirements.txt backend/requirements.txt
+COPY face_capture/requirements-docker.txt face_capture/requirements-docker.txt
+COPY ai/requirements-docker.txt ai/requirements-docker.txt
+
+RUN python -m venv /opt/backend-venv \
+    && /opt/backend-venv/bin/pip install --no-cache-dir \
+        -r backend/requirements.txt \
+        -r face_capture/requirements-docker.txt \
+    && python -m venv /opt/ai-venv \
+    && /opt/ai-venv/bin/pip install --no-cache-dir \
+        -r ai/requirements-docker.txt
+
+COPY --chown=app:app backend backend
+COPY --chown=app:app ai ai
+COPY --chown=app:app face_capture face_capture
+
+RUN mkdir -p /app/data /data/backend /data/ai \
+    && chown -R 10001:10001 /app /data
+
+USER app
+RUN /opt/ai-venv/bin/python -c "from ai.face.models import ensure_models; ensure_models()"
+
+USER root
+RUN printf '#!/bin/sh\nset -e\nmkdir -p /data/backend /data/ai\nchown -R 10001:10001 /data /app\nexec gosu 10001:10001 "$@"\n' > /usr/local/bin/entrypoint.sh \
+    && chmod +x /usr/local/bin/entrypoint.sh
+
+ENV HOST=0.0.0.0 \
+    PORT=9000 \
+    CAMERA_PYTHON=/opt/backend-venv/bin/python \
+    AI_PYTHON=/opt/ai-venv/bin/python \
+    DB_PATH=/data/backend/employees.sqlite3 \
+    AI_MODEL_DIRECTORY=/app/ai/models \
+    AI_MODEL_DATABASE=/data/ai/baza_twarzy_sface.npz
+
+EXPOSE 9000
+
+FROM backend-base AS backend
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["/opt/backend-venv/bin/python", "backend/app.py"]
