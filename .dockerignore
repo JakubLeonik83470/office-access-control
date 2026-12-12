@@ -1,0 +1,16 @@
+.venv
+.venv-ai
+**/node_modules
+**/.next
+**/__pycache__
+**/*.py[cod]
+**/*.tsbuildinfo
+.env
+.env.*
+!.env.docker.example
+backend/data
+face_capture/data
+ai/baza_twarzy_sface.npz
+data
+.git
+.gitignore
