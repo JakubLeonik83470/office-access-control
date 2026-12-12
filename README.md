@@ -12,13 +12,13 @@ Skopiuj `.env.docker.example` do `.env`, ustaw `API_KEY` (minimum 32 znaki) i
 docker compose up --build
 ```
 
-Aplikacja jest dostępna pod `http://localhost` na porcie 80. Połączenie jest
+Aplikacja jest dostępna pod `http://localhost` na porcie 3000. Połączenie jest
 nieszyfrowane; HTTPS i reverse proxy dla wdrożenia konfiguruje się poza tym
 projektem. Zatrzymanie: `Ctrl+C` lub `docker compose down`.
 
 ## Jak działa
 
-- Frontend Next.js jest wystawiony na porcie 80 i komunikuje się z backendem
+- Frontend Next.js jest wystawiony na porcie 3000 i komunikuje się z backendem
   FastAPI. Backend i Redis nie są bezpośrednio wystawione na hosta.
 - Administrator może rejestrować pracowników. Przeglądarka zbiera zdjęcia po
   kontroli mrugnięcia, a worker AI tworzy z nich profil rozpoznawania twarzy.
