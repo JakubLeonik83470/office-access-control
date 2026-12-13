@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "bootstrap/dist/css/bootstrap.min.css";
+import LegalDocumentsFooter from "@/components/legal-documents-footer";
 
 export const metadata: Metadata = {
   title: "Kontrola dostępu",
@@ -9,7 +10,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="pl" data-bs-theme="dark">
-      <body>{children}</body>
+      <body className="min-vh-100 pb-5">
+        {children}
+        <LegalDocumentsFooter />
+      </body>
     </html>
   );
 }

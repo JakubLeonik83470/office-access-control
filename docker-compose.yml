@@ -75,6 +75,11 @@ services:
     depends_on:
       backend:
         condition: service_started
+    volumes:
+      - type: bind
+        source: ${LEGAL_DOCUMENTS_DIR:-./frontend/legal-documents}
+        target: /app/legal-documents
+        read_only: true
     ports:
       - "3000:3000"
     expose:
