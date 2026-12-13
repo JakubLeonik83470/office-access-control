@@ -8,10 +8,8 @@ import { captureFrame } from "@/lib/capture-frame";
 import type { Employee, EmployeeInput } from "@/lib/models/employee";
 
 const emptyForm: EmployeeInput = {
-  employee_id: "",
   first_name: "",
   last_name: "",
-  pin: "",
 };
 
 function errorMessage(error: unknown, fallback: string) {
@@ -25,6 +23,13 @@ export default function AdminDashboard() {
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState("Sprawdzanie sesji administratora...");
+  const [visiblePins, setVisiblePins] = useState<Set<string>>(new Set());
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editNames, setEditNames] = useState({
+    first_name: "",
+    last_name: "",
+  });
+  const [addingEmployee, setAddingEmployee] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [enrollmentId, setEnrollmentId] = useState<string | null>(null);
   const pollTimer = useRef<number | null>(null);
@@ -104,6 +109,7 @@ export default function AdminDashboard() {
         await refresh();
         setForm(emptyForm);
         setStatus(`Dodano pracownika ${employeeId} i przygotowano jego profil twarzy.`);
+        setAddingEmployee(false);
         setBusy(false);
         return;
       }
@@ -114,6 +120,7 @@ export default function AdminDashboard() {
       );
     } catch (error) {
       setStatus(errorMessage(error, "Nie udało się dokończyć dodawania pracownika."));
+      setAddingEmployee(false);
       setBusy(false);
     }
   }, [refresh]);
@@ -165,6 +172,7 @@ export default function AdminDashboard() {
           message += ` Nie udało się anulować rejestracji: ${errorMessage(cancelError, "błąd serwera")}`;
         }
         setStatus(message);
+        setAddingEmployee(false);
         setBusy(false);
         return;
       }
@@ -195,6 +203,7 @@ export default function AdminDashboard() {
     } finally {
       setEnrollmentId(null);
       stopCamera();
+      setAddingEmployee(false);
       setBusy(false);
     }
   }
@@ -202,16 +211,15 @@ export default function AdminDashboard() {
   async function addEmployee(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const employee = {
-      employee_id: form.employee_id.trim(),
       first_name: form.first_name.trim(),
       last_name: form.last_name.trim(),
-      pin: form.pin,
     };
     if (!window.confirm(
       "Przeglądarka poprosi o dostęp do kamery. Zdjęcia zostaną wykorzystane wyłącznie do utworzenia profilu twarzy, a następnie usunięte. Kontynuować?",
     )) return;
 
     setBusy(true);
+    setAddingEmployee(true);
     setStatus("Otwieram kamerę przeglądarki...");
     let stream: MediaStream | null = null;
     try {
@@ -222,15 +230,67 @@ export default function AdminDashboard() {
         audio: false,
         video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
       });
-      await employeeApi.add(employee);
+      const created = await employeeApi.add(employee);
+      if (!created.employee_id) {
+        throw new Error("Serwer nie zwrócił ID nowego pracownika.");
+      }
       streamRef.current = stream;
       setCameraStream(stream);
-      setEnrollmentId(employee.employee_id);
+      setEnrollmentId(created.employee_id);
       setStatus("Oczekiwanie na kontrolę żywości...");
     } catch (error) {
       stream?.getTracks().forEach((track) => track.stop());
       setBusy(false);
+      setAddingEmployee(false);
       setStatus(errorMessage(error, "Nie udało się rozpocząć dodawania pracownika."));
+    }
+  }
+
+  function startEditing(employee: Employee) {
+    setEditingId(employee.employee_id);
+    setEditNames({
+      first_name: employee.first_name,
+      last_name: employee.last_name,
+    });
+  }
+
+  async function saveEmployee(employeeId: string) {
+    const firstName = editNames.first_name.trim();
+    const lastName = editNames.last_name.trim();
+    if (firstName.length < 2 || lastName.length < 2) {
+      setStatus("Imię i nazwisko muszą mieć co najmniej 2 znaki.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await employeeApi.update(employeeId, {
+        first_name: firstName,
+        last_name: lastName,
+      });
+      await refresh();
+      setEditingId(null);
+      setStatus(`Zaktualizowano dane pracownika ${employeeId}.`);
+    } catch (error) {
+      setStatus(errorMessage(error, "Nie udało się zaktualizować pracownika."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function generateEmployeePin(employee: Employee) {
+    if (!window.confirm(
+      `Wygenerować nowy PIN dla ${employee.first_name} ${employee.last_name}? Dotychczasowy PIN przestanie działać.`,
+    )) return;
+    setBusy(true);
+    try {
+      await employeeApi.regeneratePin(employee.employee_id);
+      await refresh();
+      setVisiblePins((current) => new Set(current).add(employee.employee_id));
+      setStatus(`Wygenerowano nowy PIN dla pracownika ${employee.employee_id}.`);
+    } catch (error) {
+      setStatus(errorMessage(error, "Nie udało się wygenerować nowego PIN-u."));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -291,7 +351,6 @@ export default function AdminDashboard() {
                   aria-label="Podgląd kamery podczas rejestracji twarzy"
                 />
               </div>
-              <div>{status}</div>
               <button
                 className="btn btn-outline-secondary"
                 type="button"
@@ -302,25 +361,6 @@ export default function AdminDashboard() {
               </button>
             </div>
           )}
-          <label className="form-label fw-semibold small mb-2">
-            ID pracownika
-            <input
-              className="form-control mb-3"
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              value={form.employee_id}
-              onChange={(event) => setForm({
-                ...form,
-                employee_id: event.target.value.replace(/\D/g, "").slice(0, 64),
-              })}
-              pattern="[0-9]{1,64}"
-              maxLength={64}
-              required
-              disabled={busy}
-              title="ID może zawierać wyłącznie cyfry."
-            />
-          </label>
           <div className="row g-3">
             <label className="form-label fw-semibold small mb-2 col-12 col-md-6">
               Imię
@@ -351,32 +391,18 @@ export default function AdminDashboard() {
               />
             </label>
           </div>
-          <label className="form-label fw-semibold small mb-2">
-            PIN dostępu (8 cyfr)
-            <input
-              className="form-control mb-3"
-              type="password"
-              inputMode="numeric"
-              autoComplete="new-password"
-              value={form.pin}
-              onChange={(event) => setForm({
-                ...form,
-                pin: event.target.value.replace(/\D/g, "").slice(0, 8),
-              })}
-              pattern="[0-9]{8}"
-              minLength={8}
-              maxLength={8}
-              required
-              disabled={busy}
-              title="PIN musi składać się z dokładnie 8 cyfr."
-            />
-          </label>
           <div className="form-text mb-3">
-            PIN musi być unikalny. W bazie przechowywany jest jego bezpieczny skrót.
+            PIN dostępu zostanie wygenerowany automatycznie i będzie miał 3–4 cyfry.
           </div>
           <button className="btn btn-primary align-self-start" type="submit" disabled={busy}>
             {busy ? "Przetwarzanie..." : "Dodaj i zbierz zdjęcia"}
           </button>
+          {addingEmployee && (
+            <div className="d-flex align-items-center gap-2 mt-3 text-body-secondary" role="status" aria-live="polite">
+              <span className="spinner-border spinner-border-sm" aria-hidden="true" />
+              <span>{status}</span>
+            </div>
+          )}
         </form>
 
         <section className="card p-0 overflow-hidden col-12 col-lg-7">
@@ -390,29 +416,133 @@ export default function AdminDashboard() {
           <div className="table-responsive">
             <table className="table table-hover align-middle mb-0">
               <thead>
-                <tr><th>ID</th><th>Imię i nazwisko</th><th>Akcja</th></tr>
+                <tr><th>ID</th><th>Imię i nazwisko</th><th>PIN</th><th>Akcja</th></tr>
               </thead>
               <tbody>
                 {employees.map((employee) => (
                   <tr key={employee.employee_id}>
                     <td className="font-monospace">{employee.employee_id}</td>
-                    <td>{employee.first_name} {employee.last_name}</td>
                     <td>
-                      <button
-                        className="btn btn-outline-danger btn-sm"
-                        type="button"
-                        onClick={() => deleteEmployee(employee)}
-                        disabled={busy}
-                        aria-label={`Usuń ${employee.first_name} ${employee.last_name}`}
-                      >
-                        Usuń
-                      </button>
+                      {editingId === employee.employee_id ? (
+                        <div className="d-flex flex-column gap-2" style={{ minWidth: 220 }}>
+                          <input
+                            className="form-control form-control-sm"
+                            value={editNames.first_name}
+                            onChange={(event) => setEditNames((current) => ({
+                              ...current,
+                              first_name: event.target.value,
+                            }))}
+                            minLength={2}
+                            maxLength={100}
+                            disabled={busy}
+                            aria-label="Imię"
+                          />
+                          <input
+                            className="form-control form-control-sm"
+                            value={editNames.last_name}
+                            onChange={(event) => setEditNames((current) => ({
+                              ...current,
+                              last_name: event.target.value,
+                            }))}
+                            minLength={2}
+                            maxLength={100}
+                            disabled={busy}
+                            aria-label="Nazwisko"
+                          />
+                        </div>
+                      ) : (
+                        <>{employee.first_name} {employee.last_name}</>
+                      )}
+                    </td>
+                    <td>
+                      <div className="d-flex align-items-center gap-2">
+                        <span className="font-monospace">
+                          {visiblePins.has(employee.employee_id)
+                            ? employee.pin || "—"
+                            : "•••"}
+                        </span>
+                        <button
+                          className="btn btn-outline-secondary btn-sm"
+                          type="button"
+                          onClick={() => setVisiblePins((current) => {
+                            const next = new Set(current);
+                            if (next.has(employee.employee_id)) {
+                              next.delete(employee.employee_id);
+                            } else {
+                              next.add(employee.employee_id);
+                            }
+                            return next;
+                          })}
+                          disabled={!employee.pin}
+                        >
+                          {visiblePins.has(employee.employee_id) ? "Ukryj" : "Pokaż"}
+                        </button>
+                      </div>
+                    </td>
+                    <td>
+                      {editingId === employee.employee_id ? (
+                        <div className="d-flex gap-2">
+                          <button
+                            className="btn btn-outline-warning btn-sm"
+                            type="button"
+                            onClick={() => void generateEmployeePin(employee)}
+                            disabled={busy}
+                          >
+                            Wygeneruj nowy PIN
+                          </button>
+                          <button
+                            className="btn btn-primary btn-sm"
+                            type="button"
+                            onClick={() => void saveEmployee(employee.employee_id)}
+                            disabled={busy}
+                          >
+                            Zapisz
+                          </button>
+                          <button
+                            className="btn btn-outline-secondary btn-sm"
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            disabled={busy}
+                          >
+                            Anuluj
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="d-flex gap-2">
+                          <button
+                            className="btn btn-outline-primary btn-sm"
+                            type="button"
+                            onClick={() => startEditing(employee)}
+                            disabled={busy}
+                            aria-label={`Edytuj ${employee.first_name} ${employee.last_name}`}
+                          >
+                            Edytuj
+                          </button>
+                          <button
+                            className="btn btn-outline-warning btn-sm"
+                            type="button"
+                            onClick={() => void generateEmployeePin(employee)}
+                            disabled={busy}
+                          >
+                            Wygeneruj nowy PIN
+                          </button>
+                          <button
+                            className="btn btn-outline-danger btn-sm"
+                            type="button"
+                            onClick={() => deleteEmployee(employee)}
+                            disabled={busy}
+                            aria-label={`Usuń ${employee.first_name} ${employee.last_name}`}
+                          >
+                            Usuń
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
                 {employees.length === 0 && (
                   <tr>
-                    <td colSpan={3} className="text-center text-body-secondary py-5">
+                    <td colSpan={4} className="text-center text-body-secondary py-5">
                       Brak pracowników w bazie.
                     </td>
                   </tr>
@@ -423,10 +553,6 @@ export default function AdminDashboard() {
         </section>
       </section>
 
-      <footer className="d-flex align-items-center gap-2 small text-body-secondary text-break mt-4" role="status" aria-live="polite">
-        <span className="spinner-grow spinner-grow-sm text-success" aria-hidden="true" />
-        {status}
-      </footer>
     </main>
   );
 }

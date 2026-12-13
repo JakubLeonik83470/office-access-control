@@ -10,14 +10,17 @@ class RequestSchema(BaseModel):
 
 
 class EmployeeCreate(RequestSchema):
-    employee_id: str = Field(min_length=1, max_length=64, pattern=r"^[0-9]+$")
     first_name: str = Field(min_length=2, max_length=100)
     last_name: str = Field(min_length=2, max_length=100)
-    pin: str = Field(min_length=8, max_length=8, pattern=r"^[0-9]{8}$")
+
+
+class EmployeeUpdate(RequestSchema):
+    first_name: str = Field(min_length=2, max_length=100)
+    last_name: str = Field(min_length=2, max_length=100)
 
 
 class PinVerify(RequestSchema):
-    pin: str = Field(min_length=8, max_length=8, pattern=r"^[0-9]{8}$")
+    pin: str = Field(min_length=3, max_length=4, pattern=r"^[0-9]{3,4}$")
 
 
 class AdminLogin(BaseModel):

@@ -1,4 +1,10 @@
-import type { Employee, EmployeeInput, FaceScanJob, PhotoCaptureJob } from "./models/employee";
+import type {
+  Employee,
+  EmployeeInput,
+  EmployeeUpdate,
+  FaceScanJob,
+  PhotoCaptureJob,
+} from "./models/employee";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -57,7 +63,15 @@ async function request(
 
 export const employeeApi = {
   list: () => request("/api/employees").then((value) => value.employees as Employee[]),
-  add: (employee: EmployeeInput) => request("/api/employees", "POST", employee),
+  add: (employee: EmployeeInput) => request("/api/employees", "POST", employee)
+    .then((value) => ({
+      employee_id: typeof value.employee_id === "string" ? value.employee_id : null,
+      pin: typeof value.pin === "string" ? value.pin : null,
+    })),
+  update: (id: string, employee: EmployeeUpdate) =>
+    request(`/api/employees/${encodeURIComponent(id)}`, "PUT", employee),
+  regeneratePin: (id: string) =>
+    request(`/api/employees/${encodeURIComponent(id)}/pin`, "POST"),
   remove: (id: string) => request(`/api/employees/${encodeURIComponent(id)}`, "DELETE"),
   photoStatus: (id: string) =>
     request(`/api/employees/${encodeURIComponent(id)}/photos`) as Promise<PhotoCaptureJob>,

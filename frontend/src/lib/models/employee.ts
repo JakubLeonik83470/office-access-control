@@ -2,15 +2,19 @@ export type Employee = {
   employee_id: string;
   first_name: string;
   last_name: string;
+  pin?: string | null;
   created_at?: string;
   updated_at?: string;
 };
 
 export type EmployeeInput = {
-  employee_id: string;
   first_name: string;
   last_name: string;
-  pin: string;
+};
+
+export type EmployeeUpdate = {
+  first_name: string;
+  last_name: string;
 };
 
 export type PhotoCaptureJob = {

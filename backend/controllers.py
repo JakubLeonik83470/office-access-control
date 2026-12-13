@@ -18,7 +18,7 @@ from backend.services import (
     start_face_scan,
     start_photo_capture,
 )
-from backend.views import EmployeeCreate, FaceScanFrame, PinVerify
+from backend.views import EmployeeCreate, EmployeeUpdate, FaceScanFrame, PinVerify
 from backend.redis_state import pin_attempt_limited, reset_pin_attempts
 
 
@@ -34,6 +34,27 @@ def get_employee(employee_id: str) -> dict[str, Any]:
     return {"employee": employee}
 
 
+def update_employee(
+    employee_id: str,
+    data: EmployeeUpdate,
+) -> dict[str, Any]:
+    employee = EmployeeModel.update(
+        employee_id,
+        data.first_name,
+        data.last_name,
+    )
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Nie znaleziono pracownika.")
+    return {"employee": employee}
+
+
+def regenerate_employee_pin(employee_id: str) -> dict[str, Any]:
+    employee = EmployeeModel.regenerate_pin(employee_id)
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Nie znaleziono pracownika.")
+    return {"employee": employee}
+
+
 def get_photo_capture_job(employee_id: str) -> dict[str, Any]:
     job = lookup_photo_capture_job(employee_id)
     if job is None:
@@ -44,14 +65,9 @@ def get_photo_capture_job(employee_id: str) -> dict[str, Any]:
 
 
 def add_employee(data: EmployeeCreate) -> dict[str, Any]:
-    employee = data.model_dump(exclude={"pin"})
-    if EmployeeModel.get(employee["employee_id"]):
-        raise HTTPException(
-            status_code=409,
-            detail="Pracownik z takim employee_id już istnieje.",
-        )
+    employee = data.model_dump()
     try:
-        started = start_photo_capture(employee, data.pin)
+        started = start_photo_capture(employee)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (OSError, RuntimeError) as exc:
@@ -59,10 +75,11 @@ def add_employee(data: EmployeeCreate) -> dict[str, Any]:
     if not started:
         raise HTTPException(
             status_code=409,
-            detail="Dodawanie pracownika o tym ID już trwa.",
+            detail="Dodawanie pracownika już trwa.",
         )
     return {
         "employee_id": employee["employee_id"],
+        "pin": employee["pin"],
         "photo_capture": {"status": "verifying"},
     }
 

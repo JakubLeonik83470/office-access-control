@@ -37,6 +37,8 @@ from backend.controllers import (  # noqa: E402
     scan_face,
     scan_face_frame,
     scan_employee_photo_frame,
+    regenerate_employee_pin,
+    update_employee,
     verify_pin_access,
 )
 from backend.models import initialize_database  # noqa: E402
@@ -46,7 +48,13 @@ from backend.services import (  # noqa: E402
     start_face_workers,
     stop_face_workers,
 )
-from backend.views import AdminLogin, EmployeeCreate, FaceScanFrame, PinVerify  # noqa: E402
+from backend.views import (
+    AdminLogin,
+    EmployeeCreate,
+    EmployeeUpdate,
+    FaceScanFrame,
+    PinVerify,
+)  # noqa: E402
 
 
 @asynccontextmanager
@@ -186,6 +194,16 @@ def employee(employee_id: str) -> dict[str, object]:
 @app.post("/employees", status_code=202, dependencies=ADMIN_DEPENDENCIES)
 def create_employee(data: EmployeeCreate) -> dict[str, object]:
     return add_employee(data)
+
+
+@app.put("/employees/{employee_id}", dependencies=ADMIN_DEPENDENCIES)
+def edit_employee(employee_id: str, data: EmployeeUpdate) -> dict[str, object]:
+    return update_employee(employee_id, data)
+
+
+@app.post("/employees/{employee_id}/pin", dependencies=ADMIN_DEPENDENCIES)
+def new_employee_pin(employee_id: str) -> dict[str, object]:
+    return regenerate_employee_pin(employee_id)
 
 
 @app.delete("/employees/{employee_id}", dependencies=ADMIN_DEPENDENCIES)

@@ -295,15 +295,14 @@ export default function AccessDashboard() {
   }
 
   function updatePin(value: string) {
-    const digits = value.replace(/\D/g, "").slice(0, 8);
+    const digits = value.replace(/\D/g, "").slice(0, 4);
     setPin(digits);
     setPinError("");
     setOutcome(null);
-    if (digits.length === 8) void submitPin(digits);
   }
 
   return (
-    <main className="container min-vh-100 py-5">
+    <main className="container py-5">
       <header className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-4 mb-5">
         <div>
           <span className="small fw-semibold text-uppercase text-body-secondary">
@@ -403,14 +402,23 @@ export default function AccessDashboard() {
                     type="password"
                     inputMode="numeric"
                     autoComplete="one-time-code"
-                    pattern="[0-9]{8}"
-                    maxLength={8}
+                    pattern="[0-9]{3,4}"
+                    minLength={3}
+                    maxLength={4}
                     value={pin}
                     onChange={(event) => updatePin(event.target.value)}
                     disabled={busy}
                     aria-describedby={pinError ? "pin-error" : undefined}
-                    aria-label="PIN dostępu, 8 cyfr"
+                    aria-label="PIN dostępu, 3–4 cyfry"
                   />
+                  <button
+                    className="btn btn-outline-primary mt-3"
+                    type="button"
+                    onClick={() => void submitPin(pin)}
+                    disabled={busy || pin.length < 3}
+                  >
+                    Potwierdź PIN
+                  </button>
                   {pinError && (
                     <div id="pin-error" className="invalid-feedback d-block">
                       {pinError}

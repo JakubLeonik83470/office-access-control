@@ -250,13 +250,14 @@ def _expire_camera_session() -> None:
             }
 
 
-def start_photo_capture(employee: dict[str, Any], pin: str) -> bool:
+def start_photo_capture(employee: dict[str, Any]) -> bool:
     global active_camera_session
-    employee_id = employee["employee_id"]
     _expire_camera_session()
     start_face_workers()
     detector = load_camera_face_detector()
-    EmployeeModel.reserve_pin(employee_id, pin)
+    employee_id, pin = EmployeeModel.reserve_new_employee_pin()
+    employee["employee_id"] = employee_id
+    employee["pin"] = pin
     session: EmployeePhotoCaptureSession | None = None
     try:
         with active_camera_session_lock:
